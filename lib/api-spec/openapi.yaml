@@ -1,0 +1,900 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: signals
+    description: Trading signal operations
+  - name: forex
+    description: Forex and OTC pair signal operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /signals/symbols:
+    get:
+      operationId: listSymbols
+      tags: [signals]
+      summary: List popular trading pairs
+      responses:
+        "200":
+          description: List of symbols
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SymbolList"
+
+  /signals/{symbol}:
+    get:
+      operationId: getSignal
+      tags: [signals]
+      summary: Get composite signal (RSI + MACD + Bollinger)
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: interval
+          in: query
+          schema:
+            type: string
+            default: "1h"
+            enum: ["1m","3m","5m","15m","30m","1h","2h","4h","6h","8h","12h","1d","3d","1w","1M"]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+            minimum: 50
+            maximum: 500
+      responses:
+        "200":
+          description: Trading signal result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignalResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Binance upstream error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /signals/{symbol}/indicators:
+    get:
+      operationId: getIndicators
+      tags: [signals]
+      summary: Get raw RSI, MACD, Bollinger values
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: interval
+          in: query
+          schema:
+            type: string
+            default: "1h"
+            enum: ["1m","3m","5m","15m","30m","1h","2h","4h","6h","8h","12h","1d","3d","1w","1M"]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+            minimum: 50
+            maximum: 500
+      responses:
+        "200":
+          description: Indicator values
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndicatorValues"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Binance upstream error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /forex/pairs:
+    get:
+      operationId: listForexPairs
+      tags: [forex]
+      summary: List all OTC and regular forex pairs
+      responses:
+        "200":
+          description: Pair list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForexPairList"
+
+  /forex/signals:
+    get:
+      operationId: getForexSignals
+      tags: [forex]
+      summary: Live signals for all OTC and regular pairs (1m and 5m)
+      responses:
+        "200":
+          description: Forex signals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForexSignalsResponse"
+        "502":
+          description: Upstream error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /forex/candles/{pair}:
+    get:
+      operationId: getForexCandles
+      tags: [forex]
+      summary: OHLCV candles with RSI and MACD for a forex/OTC pair
+      parameters:
+        - name: pair
+          in: path
+          required: true
+          description: Pair slug with dash separator, e.g. USD-BDT or AUD-CAD
+          schema:
+            type: string
+        - name: timeframe
+          in: query
+          schema:
+            type: string
+            enum: ["1m", "5m", "15m", "1h"]
+            default: "1m"
+        - name: count
+          in: query
+          schema:
+            type: integer
+            default: 200
+            minimum: 50
+            maximum: 500
+      responses:
+        "200":
+          description: Candle data with indicator series
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForexCandlesResponse"
+        "404":
+          description: Pair not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /signals/{symbol}/analysis:
+    get:
+      operationId: getAnalysis
+      tags: [signals]
+      summary: Full analysis — all 29 indicators across trend and oscillator categories
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: interval
+          in: query
+          schema:
+            type: string
+            default: "1h"
+            enum: ["1m","3m","5m","15m","30m","1h","2h","4h","6h","8h","12h","1d","3d","1w","1M"]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 200
+            minimum: 100
+            maximum: 500
+      responses:
+        "200":
+          description: Full indicator analysis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FullAnalysis"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Binance upstream error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required: [status]
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+      required: [error, message]
+
+    SignalAction:
+      type: string
+      enum: [BUY, SELL, HOLD]
+
+    IndicatorSignal:
+      type: object
+      properties:
+        signal:
+          $ref: "#/components/schemas/SignalAction"
+        reason:
+          type: string
+      required: [signal, reason]
+
+    RSIValues:
+      type: object
+      properties:
+        value:
+          type: number
+        signal:
+          $ref: "#/components/schemas/IndicatorSignal"
+      required: [value, signal]
+
+    MACDValues:
+      type: object
+      properties:
+        macd:
+          type: number
+        signal:
+          type: number
+        histogram:
+          type: number
+        indicatorSignal:
+          $ref: "#/components/schemas/IndicatorSignal"
+      required: [macd, signal, histogram, indicatorSignal]
+
+    BollingerValues:
+      type: object
+      properties:
+        upper:
+          type: number
+        middle:
+          type: number
+        lower:
+          type: number
+        price:
+          type: number
+        percentB:
+          type: number
+        signal:
+          $ref: "#/components/schemas/IndicatorSignal"
+      required: [upper, middle, lower, price, percentB, signal]
+
+    IndicatorValues:
+      type: object
+      properties:
+        symbol:
+          type: string
+        interval:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        rsi:
+          $ref: "#/components/schemas/RSIValues"
+        macd:
+          $ref: "#/components/schemas/MACDValues"
+        bollinger:
+          $ref: "#/components/schemas/BollingerValues"
+      required: [symbol, interval, timestamp, rsi, macd, bollinger]
+
+    SignalResult:
+      type: object
+      properties:
+        symbol:
+          type: string
+        interval:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        price:
+          type: number
+        action:
+          $ref: "#/components/schemas/SignalAction"
+        confidence:
+          type: string
+          enum: [LOW, MEDIUM, HIGH]
+        votes:
+          type: object
+          properties:
+            buy:
+              type: integer
+            sell:
+              type: integer
+            hold:
+              type: integer
+          required: [buy, sell, hold]
+        indicators:
+          $ref: "#/components/schemas/IndicatorValues"
+        summary:
+          type: string
+      required: [symbol, interval, timestamp, price, action, confidence, votes, indicators, summary]
+
+    SymbolList:
+      type: object
+      properties:
+        symbols:
+          type: array
+          items:
+            type: object
+            properties:
+              symbol:
+                type: string
+              baseAsset:
+                type: string
+              quoteAsset:
+                type: string
+            required: [symbol, baseAsset, quoteAsset]
+      required: [symbols]
+
+    # ── Shared signal building block ─────────────────────────────────────────
+    Sig:
+      type: object
+      properties:
+        signal:
+          $ref: "#/components/schemas/SignalAction"
+        reason:
+          type: string
+      required: [signal, reason]
+
+    # ── Composite summary ────────────────────────────────────────────────────
+    AnalysisSummary:
+      type: object
+      properties:
+        action:
+          $ref: "#/components/schemas/SignalAction"
+        confidence:
+          type: string
+          enum: [LOW, MEDIUM, HIGH]
+        votes:
+          type: object
+          properties:
+            buy:
+              type: integer
+            sell:
+              type: integer
+            hold:
+              type: integer
+          required: [buy, sell, hold]
+        totalIndicators:
+          type: integer
+        summary:
+          type: string
+      required: [action, confidence, votes, totalIndicators, summary]
+
+    # ── Trend indicators ─────────────────────────────────────────────────────
+    AlligatorResult:
+      type: object
+      properties:
+        jaw:
+          type: number
+        teeth:
+          type: number
+        lips:
+          type: number
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [jaw, teeth, lips, signal]
+
+    BollingerAnalysis:
+      type: object
+      properties:
+        upper:
+          type: number
+        middle:
+          type: number
+        lower:
+          type: number
+        percentB:
+          type: number
+        bandwidth:
+          type: number
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [upper, middle, lower, percentB, bandwidth, signal]
+
+    EnvelopesResult:
+      type: object
+      properties:
+        upper:
+          type: number
+        middle:
+          type: number
+        lower:
+          type: number
+        factor:
+          type: number
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [upper, middle, lower, factor, signal]
+
+    FractalResult:
+      type: object
+      properties:
+        bullish:
+          type: boolean
+        bearish:
+          type: boolean
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [bullish, bearish, signal]
+
+    IchimokuResult:
+      type: object
+      properties:
+        tenkan:
+          type: number
+        kijun:
+          type: number
+        senkouA:
+          type: number
+        senkouB:
+          type: number
+        chikou:
+          type: number
+        cloudColor:
+          type: string
+          enum: [bullish, bearish]
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [tenkan, kijun, senkouA, senkouB, chikou, cloudColor, signal]
+
+    KeltnerResult:
+      type: object
+      properties:
+        upper:
+          type: number
+        middle:
+          type: number
+        lower:
+          type: number
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [upper, middle, lower, signal]
+
+    DonchianResult:
+      type: object
+      properties:
+        upper:
+          type: number
+        middle:
+          type: number
+        lower:
+          type: number
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [upper, middle, lower, signal]
+
+    SupertrendResult:
+      type: object
+      properties:
+        value:
+          type: number
+        direction:
+          type: string
+          enum: [up, down]
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [value, direction, signal]
+
+    MovingAveragesResult:
+      type: object
+      properties:
+        sma20:
+          type: number
+        sma50:
+          type: number
+        ema20:
+          type: number
+        ema50:
+          type: number
+        wma20:
+          type: number
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [sma20, sma50, ema20, ema50, wma20, signal]
+
+    PSARResult:
+      type: object
+      properties:
+        value:
+          type: number
+        trend:
+          type: string
+          enum: [up, down]
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [value, trend, signal]
+
+    ZigZagResult:
+      type: object
+      properties:
+        lastPivot:
+          type: number
+        pivotType:
+          type: string
+          enum: [high, low]
+        percentChange:
+          type: number
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [lastPivot, pivotType, percentChange, signal]
+
+    TrendIndicators:
+      type: object
+      properties:
+        alligator:
+          $ref: "#/components/schemas/AlligatorResult"
+        bollingerBands:
+          $ref: "#/components/schemas/BollingerAnalysis"
+        envelopes:
+          $ref: "#/components/schemas/EnvelopesResult"
+        fractal:
+          $ref: "#/components/schemas/FractalResult"
+        ichimoku:
+          $ref: "#/components/schemas/IchimokuResult"
+        keltnerChannel:
+          $ref: "#/components/schemas/KeltnerResult"
+        donchianChannel:
+          $ref: "#/components/schemas/DonchianResult"
+        supertrend:
+          $ref: "#/components/schemas/SupertrendResult"
+        movingAverages:
+          $ref: "#/components/schemas/MovingAveragesResult"
+        parabolicSAR:
+          $ref: "#/components/schemas/PSARResult"
+        zigZag:
+          $ref: "#/components/schemas/ZigZagResult"
+      required: [alligator, bollingerBands, envelopes, fractal, ichimoku, keltnerChannel, donchianChannel, supertrend, movingAverages, parabolicSAR, zigZag]
+
+    # ── Oscillator indicators ────────────────────────────────────────────────
+    ADXResult:
+      type: object
+      properties:
+        adx:
+          type: number
+        plusDI:
+          type: number
+        minusDI:
+          type: number
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [adx, plusDI, minusDI, signal]
+
+    AroonResult:
+      type: object
+      properties:
+        up:
+          type: number
+        down:
+          type: number
+        oscillator:
+          type: number
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [up, down, oscillator, signal]
+
+    SingleValueResult:
+      type: object
+      properties:
+        value:
+          type: number
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [value, signal]
+
+    StochasticResult:
+      type: object
+      properties:
+        k:
+          type: number
+        d:
+          type: number
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [k, d, signal]
+
+    VortexResult:
+      type: object
+      properties:
+        viPlus:
+          type: number
+        viMinus:
+          type: number
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [viPlus, viMinus, signal]
+
+    WeisWavesResult:
+      type: object
+      properties:
+        wave:
+          type: number
+        direction:
+          type: string
+          enum: [up, down]
+        signal:
+          $ref: "#/components/schemas/Sig"
+      required: [wave, direction, signal]
+
+    OscillatorIndicators:
+      type: object
+      properties:
+        adx:
+          $ref: "#/components/schemas/ADXResult"
+        aroon:
+          $ref: "#/components/schemas/AroonResult"
+        awesomeOscillator:
+          $ref: "#/components/schemas/SingleValueResult"
+        bearsPower:
+          $ref: "#/components/schemas/SingleValueResult"
+        bullsPower:
+          $ref: "#/components/schemas/SingleValueResult"
+        cci:
+          $ref: "#/components/schemas/SingleValueResult"
+        demarker:
+          $ref: "#/components/schemas/SingleValueResult"
+        atr:
+          $ref: "#/components/schemas/SingleValueResult"
+        macd:
+          type: object
+          properties:
+            macd:
+              type: number
+            signalLine:
+              type: number
+            histogram:
+              type: number
+            signal:
+              $ref: "#/components/schemas/Sig"
+          required: [macd, signalLine, histogram, signal]
+        momentum:
+          $ref: "#/components/schemas/SingleValueResult"
+        rsi:
+          $ref: "#/components/schemas/SingleValueResult"
+        rateOfChange:
+          $ref: "#/components/schemas/SingleValueResult"
+        stochastic:
+          $ref: "#/components/schemas/StochasticResult"
+        schaffTrendCycle:
+          $ref: "#/components/schemas/SingleValueResult"
+        vortex:
+          $ref: "#/components/schemas/VortexResult"
+        volumeOscillator:
+          $ref: "#/components/schemas/SingleValueResult"
+        williamsR:
+          $ref: "#/components/schemas/SingleValueResult"
+        weisWaves:
+          $ref: "#/components/schemas/WeisWavesResult"
+      required: [adx, aroon, awesomeOscillator, bearsPower, bullsPower, cci, demarker, atr, macd, momentum, rsi, rateOfChange, stochastic, schaffTrendCycle, vortex, volumeOscillator, williamsR, weisWaves]
+
+    # ── Forex / OTC schemas ─────────────────────────────────────────────────────
+    ForexAction:
+      type: string
+      enum: [BUY, SELL, HOLD]
+
+    ForexSignal:
+      type: object
+      properties:
+        action:
+          $ref: "#/components/schemas/ForexAction"
+        confidence:
+          type: integer
+        reason:
+          type: string
+      required: [action, confidence, reason]
+
+    PairResult:
+      type: object
+      properties:
+        pair:
+          type: string
+        type:
+          type: string
+          enum: [otc, regular]
+        price:
+          type: number
+        decimals:
+          type: integer
+        signal1m:
+          $ref: "#/components/schemas/ForexSignal"
+        signal5m:
+          $ref: "#/components/schemas/ForexSignal"
+        candle:
+          type: string
+          enum: [bullish, bearish, doji]
+        source:
+          type: string
+          enum: [live, simulated]
+      required: [pair, type, price, decimals, signal1m, signal5m, candle, source]
+
+    ForexSignalsResponse:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        nextEntry:
+          type: string
+        entryEpoch:
+          type: number
+        expiry1m:
+          type: string
+        expiry5m:
+          type: string
+        pairs:
+          type: array
+          items:
+            $ref: "#/components/schemas/PairResult"
+      required: [timestamp, nextEntry, entryEpoch, expiry1m, expiry5m, pairs]
+
+    PairMeta:
+      type: object
+      properties:
+        pair:
+          type: string
+        decimals:
+          type: integer
+      required: [pair, decimals]
+
+    ForexPairList:
+      type: object
+      properties:
+        otc:
+          type: array
+          items:
+            $ref: "#/components/schemas/PairMeta"
+        regular:
+          type: array
+          items:
+            $ref: "#/components/schemas/PairMeta"
+      required: [otc, regular]
+
+    ForexCandleBar:
+      type: object
+      properties:
+        time:
+          type: number
+          description: Unix timestamp in seconds
+        open:
+          type: number
+        high:
+          type: number
+        low:
+          type: number
+        close:
+          type: number
+        volume:
+          type: number
+      required: [time, open, high, low, close, volume]
+
+    ForexRsiPoint:
+      type: object
+      properties:
+        time:
+          type: number
+        value:
+          type: number
+      required: [time, value]
+
+    ForexMacdPoint:
+      type: object
+      properties:
+        time:
+          type: number
+        macd:
+          type: number
+        signal:
+          type: number
+        histogram:
+          type: number
+      required: [time, macd, signal, histogram]
+
+    ForexCandlesResponse:
+      type: object
+      properties:
+        pair:
+          type: string
+        type:
+          type: string
+          enum: [otc, regular]
+        timeframe:
+          type: string
+        price:
+          type: number
+        change:
+          type: number
+          description: Percentage change over visible period
+        source:
+          type: string
+          enum: [live, simulated]
+        candles:
+          type: array
+          items:
+            $ref: "#/components/schemas/ForexCandleBar"
+        rsi:
+          type: array
+          items:
+            $ref: "#/components/schemas/ForexRsiPoint"
+        macd:
+          type: array
+          items:
+            $ref: "#/components/schemas/ForexMacdPoint"
+        signal1m:
+          $ref: "#/components/schemas/ForexSignal"
+      required: [pair, type, timeframe, price, change, source, candles, rsi, macd, signal1m]
+
+    FullAnalysis:
+      type: object
+      properties:
+        symbol:
+          type: string
+        interval:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        price:
+          type: number
+        summary:
+          $ref: "#/components/schemas/AnalysisSummary"
+        trend:
+          $ref: "#/components/schemas/TrendIndicators"
+        oscillators:
+          $ref: "#/components/schemas/OscillatorIndicators"
+      required: [symbol, interval, timestamp, price, summary, trend, oscillators]
